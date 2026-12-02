@@ -251,3 +251,16 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 });
+
+/* Keep the live site fresh; retain only a 30-second offline fallback. */
+const siteScriptBase = new URL("./", document.currentScript.src);
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    const workerUrl = new URL("service-worker.js", siteScriptBase);
+    navigator.serviceWorker.register(workerUrl, {
+      scope: siteScriptBase.pathname,
+      updateViaCache: "none"
+    }).then(registration => registration.update())
+      .catch(error => console.warn("Site freshness worker registration failed:", error));
+  }, { once: true });
+}
