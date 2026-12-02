@@ -82,6 +82,8 @@
     historyLoading = true;
     const status = root.querySelector(".ad-chat-status");
     const originalStatus = status.innerHTML;
+    input.disabled = true;
+    form.querySelector("button").disabled = true;
     status.innerHTML = "<span></span> Loading your conversation…";
     try {
       const response = await fetch(CHAT_ENDPOINT + "?sessionId=" + encodeURIComponent(sessionId), {
@@ -100,9 +102,11 @@
       if (!messages.length) messages = [{ role:"assistant", content:welcomeMessage }];
       historyLoaded = true;
       historyLoading = false;
+      input.disabled = busy;
+      form.querySelector("button").disabled = busy;
       status.innerHTML = originalStatus;
+      suggestions.hidden = messages.some(m => m.role === "user");
       render();
-      if (!messages.some(m => m.role === "user")) suggestions.hidden = false;
     }
   }
   function setOpen(open) {
