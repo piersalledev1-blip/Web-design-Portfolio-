@@ -57,7 +57,7 @@
   let messages = [];
   let busy = false;
   let historyLoaded = false;
-  let historyLoading = false;
+  let historyLoading = false;\n  let conversationClosed = false;
   const welcomeMessage = "Hi. I’m the ABRANTYIE DIGITAL assistant. I can tell you what Piersalle builds, help you work out what your business needs, or explain how to start a project.";
 
   function escapeHtml(v) {
@@ -95,6 +95,7 @@
         messages = result.messages
           .filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
           .map(m => ({ role:m.role, content:m.content }));
+        conversationClosed = result.closed === true;
       }
     } catch (_) {
       // Keep the chat usable even if history cannot be fetched.
@@ -104,9 +105,14 @@
       historyLoading = false;
       input.disabled = busy;
       form.querySelector("button").disabled = busy;
-      status.innerHTML = originalStatus;
-      suggestions.hidden = messages.some(m => m.role === "user");
+      status.innerHTML = conversationClosed ? "<span></span> This conversation has ended. Use the project enquiry form to contact us." : originalStatus;
+      suggestions.hidden = conversationClosed || messages.some(m => m.role === "user");
       render();
+      if (conversationClosed) {
+        input.placeholder = "This conversation has ended";
+        input.disabled = true;
+        form.querySelector("button").disabled = true;
+      }
     }
   }
   function setOpen(open) {
@@ -119,13 +125,13 @@
   }
   function setBusy(state) {
     busy = state;
-    input.disabled = state;
-    form.querySelector("button").disabled = state;
+    input.disabled = state || conversationClosed;
+    form.querySelector("button").disabled = state || conversationClosed;
     root.classList.toggle("is-busy", state);
   }
   async function send(text) {
     text = String(text || "").trim();
-    if (!text || busy) return;
+    if (!text || busy || conversationClosed) return;
     suggestions.hidden = true;
     messages.push({ role:"user", content:text });
     render();
@@ -143,15 +149,25 @@
         body:JSON.stringify({ sessionId, pagePath:location.pathname, messages:history })
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "The assistant is unavailable right now.");
-      messages.push({ role:"assistant", content:String(result.message || "I could not generate a response.") });
+      if (!response.ok) {
+        if (response.status === 410 && result.closed) {
+          conversationClosed = true;
+          messages.push({ role:"assistant", content:result.error || "This conversation has ended. Please use the project enquiry form to contact us." });
+        } else throw new Error(result.error || "The assistant is unavailable right now.");
+      } else {
+        messages.push({ role:"assistant", content:String(result.message || "I could not generate a response.") });
+        if (result.closed === true) conversationClosed = true;
+      }
     } catch (error) {
       messages.push({ role:"assistant", content:error.message || "I could not respond right now. Please try again." });
     } finally {
       thinking.remove();
       setBusy(false);
       render();
-      input.focus();
+      if (conversationClosed) {
+        root.querySelector(".ad-chat-status").innerHTML = "<span></span> This conversation has ended. Use the project enquiry form to contact us.";
+        input.placeholder = "This conversation has ended";
+      } else input.focus();
     }
   }
   launch.addEventListener("click", () => setOpen(!panel.hidden));
