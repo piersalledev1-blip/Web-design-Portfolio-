@@ -107,7 +107,7 @@
       const history = messages.slice(-16);
       const response = await fetch(CHAT_ENDPOINT, {
         method:"POST",
-        headers:{"Content-Type":"application/json"},
+        headers:{"Content-Type":"application/json","apikey":"sb_publishable_PLTDroAZJ0umLWZLUyzXyA_pAiMUQPg"},
         body:JSON.stringify({ sessionId, pagePath:location.pathname, messages:history })
       });
       const result = await response.json().catch(() => ({}));
