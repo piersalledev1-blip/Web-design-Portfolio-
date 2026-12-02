@@ -5,7 +5,7 @@ const ORIGIN = "https://piersalledev1-blip.github.io";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Cache-Control": "no-store"
 };
 
@@ -105,12 +105,38 @@ async function generate(messages: any[]) {
   throw new Error("All configured AI providers failed");
 }
 
+async function hashKey(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+  if (req.method !== "POST" && req.method !== "GET") return reply({ error: "Method not allowed" }, 405);
   const origin = req.headers.get("origin");
   if (origin && origin !== ORIGIN) return reply({ error: "Origin not allowed" }, 403);
   try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default;
+    if (!url || !serviceKey) return reply({ error: "Chat storage is not configured" }, 500);
+    const db = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+    if (req.method === "GET") {
+      const sessionId = clean(new URL(req.url).searchParams.get("sessionId"), 80);
+      if (!validUuid(sessionId)) return reply({ error: "A valid chat session is required" }, 400);
+      const { data, error } = await db.from("portfolio_chat_messages")
+        .select("role,content,created_at")
+        .eq("session_id", sessionId)
+        .order("created_at", { ascending: false })
+        .limit(40);
+      if (error) {
+        console.error("[portfolio-chat] history read failed:", error.message);
+        return reply({ error: "Chat history could not be loaded." }, 503);
+      }
+      return reply({ messages: (data || []).reverse() });
+    }
+
     const raw = await req.arrayBuffer();
     if (raw.byteLength > 180000) return reply({ error: "Message too large" }, 413);
     let body: any;
@@ -120,10 +146,25 @@ Deno.serve(async (req: Request) => {
     const messages = normalizeMessages(body.messages);
     const latestUser = [...messages].reverse().find((item) => item.role === "user");
     if (!validUuid(sessionId) || !latestUser) return reply({ error: "A valid chat session and message are required" }, 400);
-    const url = Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default;
-    if (!url || !serviceKey) return reply({ error: "Chat storage is not configured" }, 500);
-    const db = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+    const now = new Date();
+    const windowStart = new Date(Math.floor(now.getTime() / 600000) * 600000).toISOString();
+    const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 100);
+    const ipKey = "ip:" + await hashKey(ip);
+    const sessionKey = "session:" + await hashKey(sessionId);
+    const ipRate = await db.rpc("consume_portfolio_chat_rate_limit", { p_bucket_key: ipKey, p_window_start: windowStart });
+    const sessionRate = await db.rpc("consume_portfolio_chat_rate_limit", { p_bucket_key: sessionKey, p_window_start: windowStart });
+    if (ipRate.error || sessionRate.error) {
+      console.error("[portfolio-chat] rate limit check failed:", ipRate.error?.message || sessionRate.error?.message);
+      return reply({ error: "The chat is temporarily unavailable. Please try again shortly." }, 503);
+    }
+    if (Number(ipRate.data) > 15 || Number(sessionRate.data) > 8) {
+      return reply({ error: "You’ve sent several messages recently. Please wait a few minutes and try again." }, 429);
+    }
+    if (Math.random() < 0.02) {
+      await db.from("portfolio_chat_rate_limits").delete().lt("window_start", new Date(now.getTime() - 86400000).toISOString());
+      await db.from("portfolio_chat_messages").delete().lt("created_at", new Date(now.getTime() - 90 * 86400000).toISOString());
+    }
     const pagePath = clean(body.pagePath, 500) || null;
     const savedUser = await db.from("portfolio_chat_messages").insert({ session_id: sessionId, role: "user", content: latestUser.content, page_path: pagePath });
     if (savedUser.error) {
