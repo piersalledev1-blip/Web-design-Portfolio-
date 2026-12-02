@@ -131,11 +131,15 @@ Deno.serve(async (req: Request) => {
         .eq("session_id", sessionId)
         .order("created_at", { ascending: false })
         .limit(40);
+      const { data: sessionState } = await db.from("portfolio_chat_sessions")
+        .select("is_closed")
+        .eq("session_id", sessionId)
+        .maybeSingle();
       if (error) {
         console.error("[portfolio-chat] history read failed:", error.message);
         return reply({ error: "Chat history could not be loaded." }, 503);
       }
-      return reply({ messages: (data || []).reverse() });
+      return reply({ messages: (data || []).reverse(), closed: sessionState?.is_closed === true });
     }
 
     const raw = await req.arrayBuffer();
@@ -144,6 +148,13 @@ Deno.serve(async (req: Request) => {
     try { body = JSON.parse(new TextDecoder().decode(raw)); }
     catch { return reply({ error: "Invalid JSON" }, 400); }
     const sessionId = clean(body.sessionId, 80);
+    if (!validUuid(sessionId)) return reply({ error: "A valid chat session is required" }, 400);
+    const { data: sessionState, error: sessionStateError } = await db.from("portfolio_chat_sessions")
+      .select("is_closed")
+      .eq("session_id", sessionId)
+      .maybeSingle();
+    if (sessionStateError) return reply({ error: "Chat session status could not be checked." }, 503);
+    if (sessionState?.is_closed === true) return reply({ error: "This conversation has ended. Please use the project enquiry form if you would like to discuss a website or digital project.", closed: true }, 410);
     const messages = normalizeMessages(body.messages);
     const latestUser = [...messages].reverse().find((item) => item.role === "user");
     if (!validUuid(sessionId) || !latestUser) return reply({ error: "A valid chat session and message are required" }, 400);
@@ -172,15 +183,15 @@ Deno.serve(async (req: Request) => {
       console.error("[portfolio-chat] user message storage failed:", savedUser.error.message);
       return reply({ error: "The message could not be saved. Please try again." }, 503);
     }
-    let answer: string;
+    let answer: { message: string; closed: boolean };
     try { answer = await generate(messages); }
     catch (error) {
       console.error("[portfolio-chat] provider chain failed:", error instanceof Error ? error.message : "unknown");
       return reply({ error: "I’m having trouble responding right now. Please try again in a moment." }, 503);
     }
-    const savedAssistant = await db.from("portfolio_chat_messages").insert({ session_id: sessionId, role: "assistant", content: answer, page_path: pagePath });
+    const savedAssistant = await db.from("portfolio_chat_messages").insert({ session_id: sessionId, role: "assistant", content: answer.message, page_path: pagePath });
     if (savedAssistant.error) console.warn("[portfolio-chat] assistant message storage failed:", savedAssistant.error.message);
-    return reply({ message: answer });
+    if (answer.closed) {\n      const close = await db.from("portfolio_chat_sessions").upsert({ session_id: sessionId, is_closed: true, close_reason: "repeated_off_topic_or_abusive", closed_at: new Date().toISOString(), updated_at: new Date().toISOString() });\n      if (close.error) console.error("[portfolio-chat] session close save failed:", close.error.message);\n    }\n    return reply({ message: answer.message, closed: answer.closed });
   } catch (error) {
     console.error("[portfolio-chat] request failed:", error instanceof Error ? error.message : "unknown");
     return reply({ error: "I couldn’t process that message right now." }, 500);
