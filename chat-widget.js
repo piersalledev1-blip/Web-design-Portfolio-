@@ -56,6 +56,9 @@
   const suggestions = root.querySelector(".ad-chat-suggestions");
   let messages = [];
   let busy = false;
+  let historyLoaded = false;
+  let historyLoading = false;
+  const welcomeMessage = "Hi. I’m the ABRANTYIE DIGITAL assistant. I can tell you what Piersalle builds, help you work out what your business needs, or explain how to start a project.";
 
   function escapeHtml(v) {
     return String(v || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -74,15 +77,40 @@
     messages.forEach(m => renderMessage(m.role, m.content));
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
+  async function loadHistory() {
+    if (historyLoaded || historyLoading) return;
+    historyLoading = true;
+    const status = root.querySelector(".ad-chat-status");
+    const originalStatus = status.innerHTML;
+    status.innerHTML = "<span></span> Loading your conversation…";
+    try {
+      const response = await fetch(CHAT_ENDPOINT + "?sessionId=" + encodeURIComponent(sessionId), {
+        method:"GET",
+        headers:{"apikey":"sb_publishable_PLTDroAZJ0umLWZLUyzXyA_pAiMUQPg"}
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && Array.isArray(result.messages)) {
+        messages = result.messages
+          .filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+          .map(m => ({ role:m.role, content:m.content }));
+      }
+    } catch (_) {
+      // Keep the chat usable even if history cannot be fetched.
+    } finally {
+      if (!messages.length) messages = [{ role:"assistant", content:welcomeMessage }];
+      historyLoaded = true;
+      historyLoading = false;
+      status.innerHTML = originalStatus;
+      render();
+      if (!messages.some(m => m.role === "user")) suggestions.hidden = false;
+    }
+  }
   function setOpen(open) {
     panel.hidden = !open;
     launch.setAttribute("aria-expanded", String(open));
     if (open) {
       input.focus();
-      if (!messages.length) {
-        messages = [{ role:"assistant", content:"Hi. I’m the ABRANTYIE DIGITAL assistant. I can tell you what Piersalle builds, help you work out what your business needs, or explain how to start a project." }];
-        render();
-      }
+      if (!historyLoaded) loadHistory();
     }
   }
   function setBusy(state) {
