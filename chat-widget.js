@@ -118,6 +118,8 @@
   }
   function setOpen(open) {
     panel.hidden = !open;
+    panel.style.display = open ? "flex" : "none";
+    panel.setAttribute("aria-hidden", String(!open));
     launch.setAttribute("aria-expanded", String(open));
     if (open) {
       input.focus();
@@ -171,7 +173,10 @@
       } else input.focus();
     }
   }
-  launch.addEventListener("click", () => setOpen(!panel.hidden));
+  panel.style.display = "none";
+  panel.setAttribute("aria-hidden", "true");
+  launch.setAttribute("aria-expanded", "false");
+  launch.addEventListener("click", () => setOpen(panel.hidden || panel.style.display === "none"));
   close.addEventListener("click", () => setOpen(false));
   form.addEventListener("submit", e => { e.preventDefault(); const value=input.value; input.value=""; send(value); });
   input.addEventListener("keydown", e => {
