@@ -20,9 +20,9 @@
   const root = document.createElement("div");
   root.id = "ad-chat-root";
   root.innerHTML = `
-    <button class="ad-chat-launch" type="button" aria-label="Open ABRANTYIE DIGITAL assistant">
+    <button class="ad-chat-launch" type="button" aria-label="Ask anything">
       <span class="ad-chat-launch-mark">A</span>
-      <span class="ad-chat-launch-label">Talk to us</span>
+      <span class="ad-chat-launch-label">Ask anything</span>
     </button>
     <section class="ad-chat-panel" aria-label="ABRANTYIE DIGITAL assistant" hidden>
       <header class="ad-chat-header">
@@ -59,7 +59,7 @@
   let historyLoaded = false;
   let historyLoading = false;
   let conversationClosed = false;
-  const welcomeMessage = "Hi. I’m the ABRANTYIE DIGITAL assistant. I can tell you what Piersalle builds, help you work out what your business needs, or explain how to start a project.";
+  const welcomeMessage = "Hey! I’m here if you have a question, want to talk through an idea, or just aren’t sure where to start. What’s on your mind?";
 
   function escapeHtml(v) {
     return String(v || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
