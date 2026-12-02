@@ -191,7 +191,11 @@ Deno.serve(async (req: Request) => {
     }
     const savedAssistant = await db.from("portfolio_chat_messages").insert({ session_id: sessionId, role: "assistant", content: answer.message, page_path: pagePath });
     if (savedAssistant.error) console.warn("[portfolio-chat] assistant message storage failed:", savedAssistant.error.message);
-    if (answer.closed) {\n      const close = await db.from("portfolio_chat_sessions").upsert({ session_id: sessionId, is_closed: true, close_reason: "repeated_off_topic_or_abusive", closed_at: new Date().toISOString(), updated_at: new Date().toISOString() });\n      if (close.error) console.error("[portfolio-chat] session close save failed:", close.error.message);\n    }\n    return reply({ message: answer.message, closed: answer.closed });
+    if (answer.closed) {
+      const close = await db.from("portfolio_chat_sessions").upsert({ session_id: sessionId, is_closed: true, close_reason: "repeated_off_topic_or_abusive", closed_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      if (close.error) console.error("[portfolio-chat] session close save failed:", close.error.message);
+    }
+    return reply({ message: answer.message, closed: answer.closed });
   } catch (error) {
     console.error("[portfolio-chat] request failed:", error instanceof Error ? error.message : "unknown");
     return reply({ error: "I couldn’t process that message right now." }, 500);
