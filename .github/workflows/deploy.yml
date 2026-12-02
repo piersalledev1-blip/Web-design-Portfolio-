@@ -32,7 +32,7 @@ jobs:
       - name: Prepare website
         run: |
           mkdir -p _site
-          cp index.html style.css script.js _site/
+          cp index.html style.css script.js chat-widget.css chat-widget.js _site/
           cp -r assets pages _site/
           mkdir -p _site/projects
           cp -r "Websites/Kali Dental Clinic/." _site/projects/kali-dental-clinic
