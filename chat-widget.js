@@ -57,7 +57,8 @@
   let messages = [];
   let busy = false;
   let historyLoaded = false;
-  let historyLoading = false;\n  let conversationClosed = false;
+  let historyLoading = false;
+  let conversationClosed = false;
   const welcomeMessage = "Hi. I’m the ABRANTYIE DIGITAL assistant. I can tell you what Piersalle builds, help you work out what your business needs, or explain how to start a project.";
 
   function escapeHtml(v) {
